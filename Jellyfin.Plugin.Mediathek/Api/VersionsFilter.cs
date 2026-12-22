@@ -256,7 +256,11 @@ public class VersionsFilter : IAsyncActionFilter, IAsyncResultFilter
     }
 
     private User? UserOf(ActionContext context)
-        => Guid.TryParse(context.HttpContext.User.FindFirst("Jellyfin-UserId")?.Value, out var id) ? _users.GetUserById(id) : null;
+    {
+        // Programs with an API key have no user of their own but may name one.
+        var known = Guid.TryParse(context.HttpContext.User.FindFirst("Jellyfin-UserId")?.Value, out var id) && id != Guid.Empty;
+        return known || (Guid.TryParse(context.HttpContext.Request.Query["userId"], out id) && id != Guid.Empty) ? _users.GetUserById(id) : null;
+    }
 
     private bool IsOurs(BaseItemDto dto) => dto.ChannelId == _publisher.ChannelId && dto.IsFolder != true;
 
@@ -400,8 +404,7 @@ public class VersionsFilter : IAsyncActionFilter, IAsyncResultFilter
         if (context.Result is not ObjectResult { Value: BaseItemDto { MediaSources.Length: > 0, ChannelId: { } channelId } dto }
             || channelId != _publisher.ChannelId
             || _library.GetItemById(dto.Id) is not Video video
-            || !Guid.TryParse(context.HttpContext.User.FindFirst("Jellyfin-UserId")?.Value, out var userId)
-            || _users.GetUserById(userId) is not { } user)
+            || UserOf(context) is not { } user)
         {
             return;
         }

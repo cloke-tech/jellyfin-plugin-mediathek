@@ -35,9 +35,9 @@ Jellyfin-Plugin für die öffentlich-rechtlichen Mediatheken: ARD, ZDF, ARTE, 3s
 Zip aus den [Releases](https://github.com/cloke-tech/jellyfin-plugin-mediathek/releases) in einen eigenen Ordner im Plugin-Verzeichnis entpacken und Jellyfin neu starten. Beispiel für Debian/Ubuntu:
 
 ```bash
-sudo mkdir -p /var/lib/jellyfin/plugins/Mediathek_1.3.0.0
-sudo unzip Mediathek_1.3.0.0.zip -d /var/lib/jellyfin/plugins/Mediathek_1.3.0.0
-sudo chown -R jellyfin:jellyfin /var/lib/jellyfin/plugins/Mediathek_1.3.0.0
+sudo mkdir -p /var/lib/jellyfin/plugins/Mediathek_1.3.1.0
+sudo unzip Mediathek_1.3.1.0.zip -d /var/lib/jellyfin/plugins/Mediathek_1.3.1.0
+sudo chown -R jellyfin:jellyfin /var/lib/jellyfin/plugins/Mediathek_1.3.1.0
 sudo systemctl restart jellyfin
 ```
 

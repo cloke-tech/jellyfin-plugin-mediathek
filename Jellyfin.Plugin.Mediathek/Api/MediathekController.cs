@@ -70,7 +70,7 @@ public class MediathekController : ControllerBase
     private bool IsAdmin => User.IsInRole("Administrator");
 
     private bool MaySave => IsAdmin
-        || (Guid.TryParse(User.FindFirstValue("Jellyfin-UserId"), out var id) && _users.GetUserById(id)?.HasPermission(PermissionKind.EnableContentDownloading) == true);
+        || (Guid.TryParse(User.FindFirstValue("Jellyfin-UserId"), out var id) && id != Guid.Empty && _users.GetUserById(id)?.HasPermission(PermissionKind.EnableContentDownloading) == true);
 
     private bool MaySaveOnServer => IsAdmin || (MaySave && !Plugin.Config.ServerDownloadAdminOnly);
 
@@ -145,7 +145,7 @@ public class MediathekController : ControllerBase
     public ActionResult Native([FromRoute] Guid id)
     {
         var video = _library.GetItemById(VersionsFilter.OwnerOf(id));
-        if (video is null || video.ChannelId != _publisher.ChannelId || (_users.GetUserById(UserId) is { } user && !video.IsVisible(user))
+        if (video is null || video.ChannelId != _publisher.ChannelId || (UserId != Guid.Empty && _users.GetUserById(UserId) is { } user && !video.IsVisible(user))
             || _store.Get(Channel.MediathekChannel.KeyOf(video.ExternalId) ?? string.Empty) is not { } item)
         {
             return Ok(new { });
