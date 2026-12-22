@@ -1,0 +1,67 @@
+<div id="MediathekConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox,emby-textarea">
+<div data-role="content"><div class="content-primary">
+  <h2 class="sectionTitle">Mediathek</h2>
+  <p><a is="emby-linkbutton" class="raised button-submit" id="mtOpen" href="#">Mediathek öffnen</a></p>
+  <div id="mtJobs"></div>
+  <form id="mtForm">
+    <div class="inputContainer"><input is="emby-input" id="mtPath" label="Download-Ordner auf dem Server"><div class="fieldDescription">Vollständiger Pfad, in den der Jellyfin-Dienst schreiben darf. Am besten ein Ordner, der zu einer Bibliothek gehört.</div></div>
+    <div class="inputContainer"><input is="emby-input" id="mtParallel" type="number" min="1" max="6" label="Gleichzeitige Downloads (nach Neustart aktiv)"></div>
+    <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="mtAdmin"><span>Nur Administratoren dürfen auf den Server laden</span></label>
+    <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="mtWeb"><span>Knopf „Speichern“ auf der Detailseite zeigen (Senderlogo und schwarze Balken entfernen)</span></label>
+    <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="mtSearch"><span>Mediathek in der normalen Jellyfin-Suche anzeigen</span></label>
+    <div class="inputContainer"><label class="inputLabel" for="mtHeight">Bevorzugte Auflösung beim Abspielen</label><select id="mtHeight" class="emby-select-withcolor emby-select"><option value="2160">4K, wenn vorhanden</option><option value="1080">Höchstens 1080p</option><option value="720">Höchstens 720p</option></select></div>
+    <div class="inputContainer"><label class="inputLabel" for="mtSaved">Gespeicherte Suchen als Kanal-Ordner (eine pro Zeile)</label><textarea is="emby-textarea" id="mtSaved" rows="5" class="emby-textarea" style="width:100%;box-sizing:border-box"></textarea></div>
+    <div class="inputContainer"><label class="inputLabel" for="mtChannels">Sender als Kanal-Ordner (einer pro Zeile)</label><textarea is="emby-textarea" id="mtChannels" rows="8" class="emby-textarea" style="width:100%;box-sizing:border-box"></textarea></div>
+    <button is="emby-button" type="submit" class="raised button-submit block"><span>Speichern</span></button>
+  </form>
+</div></div>
+<script>
+(function () {
+  const id = '5b0f3b55-4b0c-4a53-9d0e-6f1b0f6c2d7a', page = document.getElementById('MediathekConfigPage');
+  const f = n => page.querySelector('#mt' + n);
+  const text = { Path: 'DownloadPath', Saved: 'SavedSearches', Channels: 'BrowseChannels' };
+  const number = { Parallel: 'ParallelDownloads', Height: 'PreferredMaxHeight' };
+  const check = { Admin: 'ServerDownloadAdminOnly', Search: 'EnableNativeSearch', Web: 'EnableSaveButton' };
+  page.addEventListener('pageshow', () => {
+    ApiClient.getJSON(ApiClient.getUrl('Mediathek/Status')).then(s => { f('Open').href = '#/list?parentId=' + (s.channelId || s.ChannelId) + '&serverId=' + ApiClient.serverId(); });
+    jobs();
+    Dashboard.showLoadingMsg();
+    ApiClient.getPluginConfiguration(id).then(c => {
+      for (const k in text) f(k).value = c[text[k]] || '';
+      for (const k in number) f(k).value = c[number[k]];
+      for (const k in check) f(k).checked = c[check[k]];
+    }).finally(() => Dashboard.hideLoadingMsg());
+  });
+  let timer;
+  const get = (o, k) => o[k] ?? o[k[0].toUpperCase() + k.slice(1)];
+  const states = { queued: 'In der Warteschlange', done: 'Fertig', failed: 'Fehlgeschlagen', cancelled: 'Abgebrochen', load: 'Lädt', wait: 'Wartet auf die Bildbearbeitung', analyse: 'Sucht Logo und Balken', clean: 'Berechnet das Bild neu', copy: 'Speichert' };
+  function jobs() {
+    clearTimeout(timer);
+    ApiClient.getJSON(ApiClient.getUrl('Mediathek/Downloads')).then(list => {
+      const rows = list.map(j => {
+        const row = document.createElement('div'), text = document.createElement('div'), name = document.createElement('div'), line = document.createElement('div'), drop = document.createElement('button');
+        const state = get(j, 'state'), active = state === 'running' || state === 'queued';
+        row.className = 'listItem listItem-border'; text.className = 'listItemBody two-line'; name.className = 'listItemBodyText'; line.className = 'listItemBodyText secondary';
+        name.textContent = get(j, 'title');
+        line.textContent = [get(j, 'quality'), states[state === 'running' ? get(j, 'phase') : state] + (state === 'running' && get(j, 'progress') ? ' ' + get(j, 'progress').toLocaleString('de-DE') + ' %' : ''), get(j, 'error'), get(j, 'note')].filter(Boolean).join(' · ');
+        drop.type = 'button'; drop.className = 'raised emby-button'; drop.textContent = active ? 'Abbrechen' : 'Entfernen';
+        drop.onclick = () => ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('Mediathek/Downloads/' + get(j, 'id')) }).then(jobs);
+        text.append(name, line); row.append(text, drop); return row;
+      });
+      if (rows.length) { const h = document.createElement('h3'); h.textContent = 'Downloads'; rows.unshift(h); }
+      f('Jobs').replaceChildren(...rows);
+    }).finally(() => { if (page.isConnected && !page.classList.contains('hide')) timer = setTimeout(jobs, 2500); });
+  }
+  f('Form').addEventListener('submit', e => {
+    e.preventDefault();
+    Dashboard.showLoadingMsg();
+    ApiClient.getPluginConfiguration(id).then(c => {
+      for (const k in text) c[text[k]] = f(k).value.trim();
+      for (const k in number) c[number[k]] = parseInt(f(k).value, 10) || c[number[k]];
+      for (const k in check) c[check[k]] = f(k).checked;
+      return ApiClient.updatePluginConfiguration(id, c);
+    }).then(r => Dashboard.processPluginConfigurationUpdateResult(r));
+  });
+})();
+</script>
+</div>
